@@ -1,13 +1,28 @@
 import { env } from "cloudflare:workers";
 const out=(x:any,status=200)=>Response.json(x,{status,headers:{"Cache-Control":"no-store"}});
 const token=()=>crypto.randomUUID();
-function visible(s:any,host:boolean){return {...s,board:s.board.map((c:any)=>({...c,clues:c.clues.map((q:any)=>({value:q.value}))})),players:s.players.map(({secret,...p}:any)=>p),clue:s.active===null?null:((s.phase==='open'||s.phase==='reading'||s.phase==='reveal'||host||!s.hide)?s.board[Math.floor(s.active/5)].clues[s.active%5].question:null),answer:host||s.phase==='reveal'?(s.active===null?null:s.board[Math.floor(s.active/5)].clues[s.active%5].answer):undefined};}
+// Only raster data URLs: SVG could carry script. The size cap keeps each row well under D1's 2 MB limit.
+const picture=/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
+const validPicture=(x:any)=>x===undefined||(typeof x==='string'&&x.length<=600000&&picture.test(x));
+const filled=(text:any,image:any,max:number)=>typeof text==='string'&&text.length<=max&&(!!text.trim()||!!image)&&validPicture(image);
+export async function GET(req:Request){try{
+ const id=new URL(req.url).searchParams.get('image');if(!id||!env.DB)return out({error:'Picture not found.'},404);
+ const row:any=await env.DB.prepare('SELECT data FROM images WHERE id=?').bind(id).first(),match=row&&picture.exec(row.data);if(!match)return out({error:'Picture not found.'},404);
+ return new Response(Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0)),{headers:{'Content-Type':match[1],'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'}});
+}catch(e){console.error(e);return out({error:'Something went wrong. Please try again.'},500)}}
+function visible(s:any,host:boolean){
+ const q=s.active===null?null:s.board[Math.floor(s.active/5)].clues[s.active%5];
+ const clueShown=!!q&&(s.phase==='open'||s.phase==='reading'||s.phase==='reveal'||host||!s.hide),answerShown=!!q&&(host||s.phase==='reveal');
+ // Picture ids are unguessable and only sent once their side of the clue is visible.
+ return {...s,board:s.board.map((c:any)=>({...c,clues:c.clues.map((q:any)=>({value:q.value}))})),players:s.players.map(({secret,...p}:any)=>p),clue:clueShown?q.question:null,clueImage:clueShown?q.questionImage??null:null,answer:answerShown?q.answer:undefined,answerImage:answerShown?q.answerImage??null:undefined};}
 export async function POST(req:Request){try{
  const b=await req.json() as any;const db=env.DB;if(!db)return out({error:'Database unavailable'},503);
  if(b.action==='create'){
-  if(!Array.isArray(b.board)||b.board.length<1||b.board.length>6||b.board.some((c:any)=>typeof c.name!=='string'||!Array.isArray(c.clues)||c.clues.length!==5||c.clues.some((q:any)=>typeof q.question!=='string'||!q.question.trim()||q.question.length>2000||typeof q.answer!=='string'||!q.answer.trim()||q.answer.length>1000||!Number.isInteger(q.value)||q.value<1||q.value>10000)))return out({error:'Fill in every question and answer (five clues per category).'},400);
-  const code=token().replaceAll('-','').slice(0,6).toUpperCase(),host=token();const s={title:String(b.title||'Game night').slice(0,80),board:b.board,players:[],used:[],active:null,phase:'lobby',winner:null,locked:[],hide:b.hide!==false};
-  await db.prepare('INSERT INTO rooms(code,host,state) VALUES(?,?,?)').bind(code,host,JSON.stringify(s)).run();return out({code,token:host,role:'host'});
+  if(!Array.isArray(b.board)||b.board.length<1||b.board.length>6||b.board.some((c:any)=>typeof c.name!=='string'||!Array.isArray(c.clues)||c.clues.length!==5||c.clues.some((q:any)=>!filled(q.question,q.questionImage,2000)||!filled(q.answer,q.answerImage,1000)||!Number.isInteger(q.value)||q.value<1||q.value>10000)))return out({error:'Fill in every question and answer (text or a picture, five clues per category).'},400);
+  const code=token().replaceAll('-','').slice(0,6).toUpperCase(),host=token();const pictures:any[]=[],keep=(data?:string)=>{if(!data)return undefined;const id=token();pictures.push(db.prepare('INSERT INTO images(id,data) VALUES(?,?)').bind(id,data));return id;};
+  const board=b.board.map((c:any)=>({name:c.name,clues:c.clues.map((q:any)=>({question:q.question,answer:q.answer,value:q.value,questionImage:keep(q.questionImage),answerImage:keep(q.answerImage)}))}));
+  const s={title:String(b.title||'Game night').slice(0,80),board,players:[],used:[],active:null,phase:'lobby',winner:null,locked:[],hide:b.hide!==false,manual:b.manual===true,rebuzz:b.rebuzz===true};
+  await db.batch([db.prepare('INSERT INTO rooms(code,host,state) VALUES(?,?,?)').bind(code,host,JSON.stringify(s)),...pictures]);return out({code,token:host,role:'host'});
  }
  const code=String(b.code||'').toUpperCase();
  for(let attempt=0;attempt<12;attempt++){
@@ -25,13 +40,14 @@ export async function POST(req:Request){try{
   }else{
    if(!host)return out({error:'Host access required.'},403);
    if(b.action==='start'&&s.phase==='lobby')s.phase='board';
-   else if(b.action==='pick'&&s.phase==='board'&&Number.isInteger(b.index)&&b.index>=0&&b.index<s.board.length*5&&!s.used.includes(b.index)){s.active=b.index;s.phase='reading';s.locked=[];s.winner=null;}
+   else if(b.action==='pick'&&s.phase==='board'&&Number.isInteger(b.index)&&b.index>=0&&b.index<s.board.length*5&&!s.used.includes(b.index)){s.active=b.index;s.phase=s.manual?'reading':'open';s.locked=[];s.winner=null;}
    else if(b.action==='open'&&s.phase==='reading')s.phase='open';
    else if(b.action==='judge'&&s.phase==='buzzed'){
     const w=s.players.find((p:any)=>p.id===s.winner),q=s.board[Math.floor(s.active/5)].clues[s.active%5];w.score+=b.correct?q.value:-q.value;
-    if(b.correct){s.phase='reveal';}else{s.locked.push(s.winner);s.winner=null;s.phase=s.locked.length>=s.players.length?'reveal':'open';}
+    if(b.correct){(s.solved??={})[s.active]=w.id;s.phase='reveal';}else{if(!s.rebuzz)s.locked.push(s.winner);s.winner=null;s.phase=s.locked.length>=s.players.length?'reveal':'open';}
    }else if(b.action==='reveal'&&['reading','open','buzzed'].includes(s.phase))s.phase='reveal';
    else if(b.action==='next'&&s.phase==='reveal'){s.used.push(s.active);s.active=null;s.winner=null;s.phase=s.used.length===s.board.length*5?'finished':'board';}
+   else if(b.action==='adjust'&&Number.isInteger(b.amount)&&Math.abs(b.amount)<=10000&&s.players.some((p:any)=>p.id===b.playerId))s.players.find((p:any)=>p.id===b.playerId).score+=b.amount;
    else return out({error:'That action is no longer available.'},409);
   }
   const r=await db.prepare('UPDATE rooms SET state=?,revision=revision+1 WHERE code=? AND revision=?').bind(JSON.stringify(s),code,row.revision).run();

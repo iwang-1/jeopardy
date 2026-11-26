@@ -1,14 +1,17 @@
-# Buzzboard
+# Jeopardy
 
 A browser-based trivia game for friends: write your own clues, put the board on a big screen, and let everyone buzz in from their phones. With **Disappear on buzz** enabled, the clue disappears from player and presenter views as soon as the winning buzz reaches them. The host keeps the clue and answer.
 
 ## Features
 
-- Editable categories and questions, with a 25-clue starter board and a device-local draft.
+- Editable categories and questions, with a 25-clue starter board and a draft saved in the browser.
+- Optional pictures on any question or answer, shrunk in the browser before upload. Animated images become still.
+- **Save board file** / **Open board file** to back up a board or move it. Browser drafts are tied to the address you open, so they do not follow you to a new Wi-Fi address.
 - One to six categories, five clues each; up to 30 individual players.
 - Room codes, room-specific QR invites, and a separate presentation screen.
-- Host opens buzzers after reading; first accepted buzz gets control.
-- Correct/wrong scoring, wrong-answer lockout, and reopening for remaining players.
+- Buzzers open as soon as the host picks a clue (or, with **Open buzzers manually** on, after the host presses **Open buzzers**); first accepted buzz gets control.
+- Solved tiles show who answered correctly, and the host can add or take away $100 per click for any player.
+- Correct/wrong scoring, wrong-answer lockout, and reopening for remaining players. With **Allow rebuzz** on, a wrong answer costs points but does not lock the player out.
 - Server-side host authorization and atomic room revision updates to resolve competing buzzes.
 - Hidden clues and unrevealed answers are omitted from player responses.
 
@@ -27,7 +30,7 @@ The command builds the app, applies local database migrations, starts the server
 2. Create or edit a board, then click **Host this game**.
 3. Friends connect to the same Wi-Fi and scan the room QR code. They enter a name to join.
 4. Click **Open big screen** for the TV/projector. Keep the host tab private because it shows answers.
-5. Select a clue, read it, and click **Open buzzers**. Judge the winning player's answer.
+5. Select a clue and read it (the answer appears on the host screen only). If **Open buzzers manually** is on, click **Open buzzers**. Judge the winning player's answer.
 
 Keep the laptop awake and the terminal running. Allow the local server through your OS firewall if asked. Some guest, campus, and hotel networks isolate clients; use a normal home network or a hosted deployment in that case. The command prints all external IPv4 interfaces: choose the Wi-Fi interface, not a VPN or virtual adapter. `PORT=5000 npm run lan` selects another port on macOS/Linux.
 

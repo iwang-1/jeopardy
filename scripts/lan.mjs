@@ -12,7 +12,7 @@ for(const db of config.d1_databases||[])db.migrations_dir=resolve('drizzle');
 writeFileSync(configPath,JSON.stringify(config,null,2));
 const wrangler=['--import','./scripts/sites-env.mjs','./node_modules/wrangler/bin/wrangler.js'];
 run(process.execPath,[...wrangler,'d1','migrations','apply','DB','--local','--config',configPath,'--persist-to','.wrangler/lan-state']);
-console.log('\nBUZZBOARD — SAME-WI-FI PLAY\n');
+console.log('\nJEOPARDY — SAME-WI-FI PLAY\n');
 for(const [name,addresses] of Object.entries(networkInterfaces()))for(const address of addresses||[])if(address.family==='IPv4'&&!address.internal)console.log(`Open on your laptop: http://${address.address}:${port} (${name})`);
 console.log('\nUse your Wi-Fi address above, not localhost, so room QR codes work on phones.\nKeep this terminal open and your laptop awake. Press Ctrl+C to stop.\n');
 const child=spawn(process.execPath,[...wrangler,'dev','--config',configPath,'--local','--persist-to','.wrangler/lan-state','--ip','0.0.0.0','--inspector-port','0','--port',String(port)],{stdio:'inherit'});

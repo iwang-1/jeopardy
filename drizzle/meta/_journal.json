@@ -8,6 +8,13 @@
       "when": 1795720925171,
       "tag": "0000_noisy_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795723237220,
+      "tag": "0001_broad_mandarin",
+      "breakpoints": true
     }
   ]
 }

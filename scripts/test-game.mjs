@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 const base=process.env.TEST_URL||'http://127.0.0.1:4173';
 async function call(data){const r=await fetch(base+'/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});return {status:r.status,...await r.json()};}
 const board=[{name:'Test',clues:Array.from({length:5},(_,i)=>({question:'Secret clue '+i,answer:'Private answer '+i,value:200*(i+1)}))}];
-const h=await call({action:'create',board,title:'Integration test'});assert.equal(h.status,200);
+const h=await call({action:'create',board,title:'Integration test',manual:true});assert.equal(h.status,200);
 const ps=await Promise.all(['Alice','Bob','Charlie'].map(name=>call({action:'join',code:h.code,name})));assert(ps.every(p=>p.status===200));
 assert.equal((await call({...ps[0],action:'start'})).status,403);
 await call({...h,action:'start'});await call({...h,action:'pick',index:0});
@@ -19,8 +19,26 @@ s=await call({...ps[0],action:'state'});assert.equal(s.phase,'open');assert.equa
 const next=ps.find(p=>p.id!==winner.id);await call({...next,action:'buzz',active:0});await call({...h,action:'judge',correct:true});
 s=await call({...next,action:'state'});assert.equal(s.phase,'reveal');assert.equal(s.answer,'Private answer 0');assert.equal(s.players.find(p=>p.id===next.id).score,200);
 await call({...h,action:'next'});assert.equal((await call({...h,action:'pick',index:0})).status,409);
+assert.equal((await call({role:'screen',code:h.code,action:'state'})).solved[0],next.id);
+const adjust={action:'adjust',playerId:next.id,amount:100};assert.equal((await call({...next,...adjust,token:next.token})).status,403);
+assert.equal((await call({...h,...adjust})).status,200);assert.equal((await call({...h,...adjust,amount:'100'})).status,409);assert.equal((await call({...h,...adjust,playerId:'nobody'})).status,409);
+assert.equal((await call({...h,action:'state'})).players.find(p=>p.id===next.id).score,300);
+await call({...h,...adjust,amount:-100});
 for(let i=1;i<5;i++){await call({...h,action:'pick',index:i});await call({...h,action:'reveal'});await call({...h,action:'next'});}
 assert.equal((await call({...h,action:'state'})).phase,'finished');
-const off=await call({action:'create',board,hide:false});const p=await call({action:'join',code:off.code,name:'Tester'});await call({...off,action:'start'});await call({...off,action:'pick',index:0});await call({...off,action:'open'});await call({...p,action:'buzz',active:0});assert.equal((await call({...p,action:'state'})).clue,'Secret clue 0');
+const off=await call({action:'create',board,hide:false});const p=await call({action:'join',code:off.code,name:'Tester'});await call({...off,action:'start'});await call({...off,action:'pick',index:0});assert.equal((await call({...off,action:'state'})).phase,'open');await call({...p,action:'buzz',active:0});assert.equal((await call({...p,action:'state'})).clue,'Secret clue 0');
+const re=await call({action:'create',board,rebuzz:true});const solo=await call({action:'join',code:re.code,name:'Solo'});await call({...re,action:'start'});await call({...re,action:'pick',index:0});
+for(let i=0;i<2;i++){assert.equal((await call({...solo,action:'buzz',active:0})).status,200);await call({...re,action:'judge',correct:false});}
+s=await call({...solo,action:'state'});assert.equal(s.phase,'open');assert.equal(s.answer,undefined);assert.equal(s.players[0].score,-400);
+const dot='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWMjWgAAAABJRU5ErkJggg==';
+const picBoard=[{name:'Pics',clues:board[0].clues.map((q,i)=>i?q:{...q,question:'',questionImage:dot,answerImage:dot})}];
+const pic=await call({action:'create',board:picBoard});assert.equal(pic.status,200);const viewer=await call({action:'join',code:pic.code,name:'Viewer'});await call({...pic,action:'start'});await call({...pic,action:'pick',index:0});
+s=await call({...viewer,action:'state'});assert(s.clueImage);assert.equal(s.answerImage,undefined);assert(!JSON.stringify(s).includes('base64'));
+const hostView=await call({...pic,action:'state'});assert(hostView.answerImage);
+const file=await fetch(base+'/api/game?image='+s.clueImage);assert.equal(file.status,200);assert.equal(file.headers.get('content-type'),'image/png');assert((await file.arrayBuffer()).byteLength>0);
+assert.equal((await fetch(base+'/api/game?image=missing')).status,404);
+await call({...viewer,action:'buzz',active:0});s=await call({...viewer,action:'state'});assert.equal(s.clueImage,null);assert(!JSON.stringify(s).includes(hostView.clueImage));
+await call({...pic,action:'judge',correct:true});assert.equal((await call({...viewer,action:'state'})).answerImage,hostView.answerImage);
+for(const bad of ['data:image/svg+xml;base64,PHN2Zz4=','https://example.com/a.png','data:image/png;base64,'+'A'.repeat(600001)])assert.equal((await call({action:'create',board:[{name:'Bad',clues:picBoard[0].clues.map(q=>({...q,questionImage:bad}))}]})).status,400);
 assert.equal((await call({action:'create',board:[]})).status,400);
-console.log('PASS: joins, host authorization, simultaneous buzz lock, hidden payloads, host answers, wrong-answer lockout/reopen, scoring, clue completion, finished game, optional visibility, validation.');
+console.log('PASS: joins, host authorization, simultaneous buzz lock, hidden payloads, host answers, wrong-answer lockout/reopen, scoring, clue completion, finished game, optional visibility, auto-open and manual buzzers, rebuzz, winner names, host point adjustments, clue pictures, validation.');
