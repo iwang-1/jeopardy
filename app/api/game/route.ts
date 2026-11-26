@@ -29,6 +29,12 @@ export async function POST(req:Request){try{
   const row:any=await db.prepare('SELECT * FROM rooms WHERE code=?').bind(code).first();if(!row)return out({error:'Room not found. Check the code.'},404);
   const s=JSON.parse(row.state),host=b.token===row.host,player=s.players.find((p:any)=>p.secret===b.token);
   if(b.action==='state'){if(!host&&!player&&b.role!=='screen')return out({error:'Rejoin this room.'},401);return out({...visible(s,host),revision:row.revision});}
+  if(b.action==='claim'){
+   // Moving the host swaps the token, so a host QR works once and the old device loses control.
+   if(!host)return out({error:'That host code was already used. Make a new one from the current host.'},403);
+   const next=token(),moved=await db.prepare('UPDATE rooms SET host=?,revision=revision+1 WHERE code=? AND revision=?').bind(next,code,row.revision).run();
+   if(moved.meta.changes)return out({code,token:next,role:'host'});continue;
+  }
   let joined:any=null;
   if(b.action==='join'){
    const name=String(b.name||'').trim().slice(0,24);if(!name)return out({error:'Enter your name.'},400);if(s.players.length>=30)return out({error:'This room is full.'},400);

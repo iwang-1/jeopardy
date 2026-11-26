@@ -9,6 +9,7 @@ A browser-based trivia game for friends: write your own clues, put the board on 
 - **Save board file** / **Open board file** to back up a board or move it. Browser drafts are tied to the address you open, so they do not follow you to a new Wi-Fi address.
 - One to six categories, five clues each; up to 30 individual players.
 - Room codes, room-specific QR invites, and a separate presentation screen.
+- **Host from phone:** a single-use QR moves host controls to your phone and turns the computer into the TV screen.
 - Buzzers open as soon as the host picks a clue (or, with **Open buzzers manually** on, after the host presses **Open buzzers**); first accepted buzz gets control.
 - Solved tiles show who answered correctly, and the host can add or take away $100 per click for any player.
 - Correct/wrong scoring, wrong-answer lockout, and reopening for remaining players. With **Allow rebuzz** on, a wrong answer costs points but does not lock the player out.

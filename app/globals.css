@@ -144,3 +144,48 @@ small{display:block;font-size:13px;color:var(--soft)}
 .cluecard{flex:none;min-height:60dvh;padding:12px}
 .lobby{gap:28px}.lobbylist{min-width:0}
 }
+
+.resume{margin-left:10px}
+.hostqr{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:24px;background:var(--panel);color:#fff;border:6px solid #000;text-align:center}
+.hostqr[open]{display:flex;flex-direction:column;align-items:center;gap:14px}
+/* Solid, so the player join code behind it cannot be scanned by mistake. */
+.hostqr::backdrop{background:var(--set)}
+.hostqr img{max-width:100%;height:auto}
+
+/* Hosting from a phone: one screen, controls within thumb reach */
+@media(max-width:760px){
+.resume{margin:12px 0 0}
+.computer-only{display:none}
+.show.hosting{height:100dvh;min-height:0;gap:8px;padding:8px 8px max(8px,env(safe-area-inset-bottom))}
+.hosting .showbar{flex-wrap:nowrap}
+.hosting .brand{font-size:24px}
+.hosting .roomcode{margin-left:auto}
+.hosting .roomcode b{font-size:20px;letter-spacing:2px}
+.hosting .showbar button{font-size:14px;padding:4px 10px}
+.hosting .floor{gap:8px}
+.hosting .lobby .joinqr{display:none}
+.hosting .board{flex:1;height:auto;min-height:0;overflow:hidden}
+.hosting .column{min-width:0}
+.hosting .column h3{font-size:10px}
+.hosting .column button{font-size:clamp(14px,4.6vw,22px)}
+.hosting .solver{font-size:16px;padding:0 1px}
+.hosting .cluecard{flex:1;min-height:0;padding:10px;gap:8px}
+.hosting .cluebody .cluepic{flex:none;height:auto;min-height:0;max-height:20dvh}
+.hosting .cluetext{font-size:20px}
+.hosting .buzzname{font-size:34px}
+.hosting .hostanswer{align-self:stretch;position:sticky;bottom:0;flex-shrink:0}
+.hosting .actions{flex-shrink:0;gap:8px}
+.hosting .actions button{flex:1 1 140px;padding:8px;font-size:18px}
+.hosting .scores{gap:6px}
+.hosting .scores>div{flex:1 0 128px}
+.hosting .adjust button{min-height:44px;padding:2px 8px}
+}
+
+/* Clue hidden: whoever buzzed owns the whole card. The name shrinks as it gets longer. */
+.cluecard.takeover{container-type:size;justify-content:center;gap:0;background:var(--gold);color:#080a3a;box-shadow:none}
+.takeover .cluemeta{position:absolute;margin:0;align-self:center;transform:translateY(calc(-50cqh + 100%));color:#080a3a}
+.takeover .cluebody{display:none}
+.takeover .buzzname,.hosting .takeover .buzzname{max-width:100%;font-size:min(34cqw,52cqh,calc(165cqw / var(--chars)));line-height:1.15;color:#080a3a;text-shadow:.05em .05em 0 #fff;animation:buzz-in .35s cubic-bezier(.2,1.6,.4,1) both}
+.buzzsub{font:700 clamp(24px,min(7cqw,11cqh),96px)/1.2 var(--cond);text-transform:uppercase}
+@keyframes buzz-in{from{transform:scale(.4)}to{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.takeover .buzzname{animation:none}}
