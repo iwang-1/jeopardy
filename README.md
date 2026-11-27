@@ -12,6 +12,7 @@ A browser-based trivia game for friends: write your own clues, put the board on 
 - **Rejoining:** a phone that closes the tab or scans the room code again gets its name and score back in the same browser. For a different phone or browser, the host can tap **Let back in** for a single-use QR.
 - **Removing players:** the host can remove a player from their score card.
 - The host's browser remembers the latest room, so **Resume hosting** works after closing the tab.
+- **Buzz-in sound:** the TV or host computer buzzes when someone rings in. Click **Turn on sound** once if the browser has it blocked.
 - **Host from phone:** a single-use QR moves host controls to your phone and turns the computer into the TV screen.
 - Buzzers open as soon as the host picks a clue (or, with **Open buzzers manually** on, after the host presses **Open buzzers**); first accepted buzz gets control.
 - Solved tiles show who answered correctly, and the host can add or take away $100 per click for any player.

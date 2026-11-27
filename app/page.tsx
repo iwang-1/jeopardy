@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import Editor from './editor';
 import {loadDraft,money,saveDraft,type Draft} from '../lib/board';
+import {playBuzz,unlockAudio} from '../lib/sound';
 
 function JoinQR({code}:{code:string}) {
  const [image,setImage]=useState('');const [url,setUrl]=useState('');const [local,setLocal]=useState(false);
@@ -26,7 +27,16 @@ const src=(id:string)=>'/api/game?image='+encodeURIComponent(id);
 const Pic=({id,alt}:{id?:string|null;alt:string})=>id?<img className="cluepic" src={src(id)} alt={alt}/>:null;
 
 export default function Home(){
- const [view,setView]=useState('home'),[draft,setDraft]=useState<Draft>({board:sample,title:'Friday night trivia',hide:true,manual:false,rebuzz:false}),[loaded,setLoaded]=useState(false),[code,setCode]=useState(''),[name,setName]=useState(''),[session,setSession]=useState<any>(null),[game,setGame]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[online,setOnline]=useState(true),[copied,setCopied]=useState(false),[handoff,setHandoff]=useState(false),[letback,setLetback]=useState<any>(null),[resume,setResume]=useState<any>(null);
+ const [view,setView]=useState('home'),[draft,setDraft]=useState<Draft>({board:sample,title:'Friday night trivia',hide:true,manual:false,rebuzz:false}),[loaded,setLoaded]=useState(false),[code,setCode]=useState(''),[name,setName]=useState(''),[session,setSession]=useState<any>(null),[game,setGame]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[online,setOnline]=useState(true),[copied,setCopied]=useState(false),[handoff,setHandoff]=useState(false),[letback,setLetback]=useState<any>(null),[resume,setResume]=useState<any>(null),[audioReady,setAudioReady]=useState(false),[sound,setSound]=useState(true),lastPhase=useRef<string|undefined>(undefined);
+ useEffect(()=>{
+  // A phone-sized host stays quiet: the computer is the TV and makes the noise.
+  if(window.matchMedia('(max-width:760px)').matches)setSound(false);
+  const unlock=()=>unlockAudio(setAudioReady);
+  document.addEventListener('click',unlock);document.addEventListener('keydown',unlock);
+  return()=>{document.removeEventListener('click',unlock);document.removeEventListener('keydown',unlock);};
+ },[]);
+ // Only a change into "buzzed" makes noise, so joining or refreshing mid-answer stays quiet.
+ useEffect(()=>{const before=lastPhase.current;lastPhase.current=game?.phase;if(sound&&session&&session.role!=='player'&&before&&before!=='buzzed'&&game?.phase==='buzzed')playBuzz();},[game?.phase]);
  function enter(next:any){sessionStorage.setItem('jeopardy-session',JSON.stringify(next));setSession(next);setView('game');}
  // A new host or player session is also kept in the browser, beyond this tab.
  function keep(next:any){if(next.role==='host'){localStorage.setItem(HOST_KEY,JSON.stringify(next));localStorage.removeItem(PLAYER_KEY);setResume(next);}else localStorage.setItem(PLAYER_KEY,JSON.stringify(next));enter(next);}
@@ -47,7 +57,7 @@ export default function Home(){
  async function api(data:any){const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d:any=await r.json();if(!r.ok)throw Object.assign(new Error(d.error),{status:r.status});return d;}
  useEffect(()=>{if(!session)return;let dead=false,t:any;async function poll(){try{const s=await api({...session,action:'state'});if(!dead){setGame((old:any)=>!old||s.revision>=old.revision?s:old);setOnline(true);}}catch(e:any){if(!dead){
    // A host whose token stopped working has handed the game to another device.
-   if(e.status===401&&session.role==='host'){forgetHost(session.token);sessionStorage.removeItem('jeopardy-session');history.replaceState(null,'','/?screen='+session.code);setHandoff(false);setLetback(null);setSession({code:session.code,role:'screen'});return;}
+   if(e.status===401&&session.role==='host'){forgetHost(session.token);sessionStorage.removeItem('jeopardy-session');history.replaceState(null,'','/?screen='+session.code);setHandoff(false);setLetback(null);setSound(true);setSession({code:session.code,role:'screen'});return;}
    // A player who was removed or moved, or a room that no longer exists: stop retrying.
    if(session.role!=='screen'&&(e.status===401||e.status===404)){leave();setError(e.status===404?e.message:'You’re no longer in this room. The host removed you, or your spot moved to another phone.');return;}
    setOnline(false);}}if(!dead)t=setTimeout(poll,300);}poll();return()=>{dead=true;clearTimeout(t);};},[session]);
@@ -81,7 +91,11 @@ export default function Home(){
 
  return <main className={'show'+(screen?' tv':'')+(host?' hosting':'')}>{alerts}
   <header className="showbar"><span className="brand">Jeopardy!</span><span className="showtitle">{game.title}</span><span className="roomcode">Room <b>{session.code}</b></span>
-   {host&&<><button className="computer-only" onClick={()=>setHandoff(true)}>Host from phone</button><button className="computer-only" onClick={()=>window.open('/?screen='+session.code,'_blank')}>Open TV screen</button><button onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+'/?join='+session.code);setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{setError('Join at '+location.origin+' with code '+session.code);}}}>{copied?'Link copied':'Copy invite link'}</button></>}
+   {host&&<><button className="computer-only" onClick={()=>setHandoff(true)}>Host from phone</button><button className="computer-only" onClick={()=>{setSound(false);window.open('/?screen='+session.code,'_blank');}}>Open TV screen</button><button onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+'/?join='+session.code);setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{setError('Join at '+location.origin+' with code '+session.code);}}}>{copied?'Link copied':'Copy invite link'}</button></>}
+   {!player&&<button className="computer-only" aria-pressed={sound&&audioReady} onClick={e=>{
+    // Stop the document listener from running twice on the same tap.
+    e.stopPropagation();const on=!(sound&&audioReady);setSound(on);// A test buzz on the way on, to check the TV volume.
+    if(on){unlockAudio(setAudioReady);setTimeout(playBuzz,150);}}}>{!sound?'Sound off':audioReady?'Sound on':'Turn on sound'}</button>}
    {!screen&&<button onClick={()=>{if(player||window.confirm(game.phase==='finished'?'Leave this room?':'Leave the room? You will lose host controls for this game.'))leave();}}>Leave room</button>}
   </header>
   {host&&handoff&&<PrivateQR link={'/#host='+session.code+'.'+session.token} title="Host from your phone" alt="Private host code" done="Cancel" onClose={()=>setHandoff(false)}><p><b>Only you should scan this.</b> It gives control of the game, including the answers. If your TV mirrors this computer, do it before anyone is watching.</p><p>When your phone connects, this computer becomes the TV screen. Keep the phone’s tab open.</p></PrivateQR>}

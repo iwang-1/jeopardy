@@ -2,9 +2,14 @@ import { networkInterfaces } from 'node:os';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
 const port=Number(process.env.PORT||4173);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('PORT must be an integer from 1024 to 65535.');
 function run(command,args){const r=spawnSync(command,args,{stdio:'inherit',env:{...process.env,CI:'true'}});if(r.status!==0)process.exit(r.status||1);}
+// Check before building: a rebuild under a running server leaves it unable to serve its own styling.
+// shortcut: only checks this port, so a second copy on another PORT from this folder still rebuilds; add a lock file if that is ever needed.
+const free=await new Promise((done,fail)=>{const probe=createServer().once('error',e=>e.code==='EADDRINUSE'?done(false):fail(e)).listen(port,'0.0.0.0',()=>probe.close(()=>done(true)));});
+if(!free){console.error(`\nPort ${port} is already in use, so your game server is probably already running. Nothing was rebuilt.\nTo keep playing, leave it running. To restart it, press Ctrl+C in its terminal, then run npm run lan again.\n`);process.exit(1);}
 run(process.platform==='win32'?'npm.cmd':'npm',['run','build']);
 const configPath=resolve('dist/server/wrangler.json');
 const config=JSON.parse(readFileSync(configPath,'utf8'));
