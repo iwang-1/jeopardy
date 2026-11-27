@@ -46,4 +46,30 @@ const moved=await call({action:'claim',code:mine.code,token:mine.token});assert.
 assert.equal((await call({...mine,action:'claim'})).status,403);assert.equal((await call({...mine,action:'state'})).status,401);assert.equal((await call({...mine,action:'start'})).status,403);
 assert.equal((await call({...moved,action:'start'})).status,200);
 assert.equal((await call({action:'create',board:[]})).status,400);
-console.log('PASS: joins, host authorization, simultaneous buzz lock, hidden payloads, host answers, wrong-answer lockout/reopen, scoring, clue completion, finished game, optional visibility, auto-open and manual buzzers, rebuzz, winner names, host point adjustments, clue pictures, single-use host handoff, validation.');
+const room=await call({action:'create',board});
+const [ann,ben,cat]=[await call({action:'join',code:room.code,name:'Ann'}),await call({action:'join',code:room.code,name:'Ben'}),await call({action:'join',code:room.code,name:'Cat'})];
+const view=()=>call({...room,action:'state'});
+await call({...room,action:'start'});await call({...room,action:'adjust',playerId:ann.id,amount:500});
+// Letting a player back in: host only, single use, same player and score, old phone shut out.
+assert.equal((await call({...ben,action:'letback',playerId:ann.id})).status,403);
+const pass=await call({...room,action:'letback',playerId:ann.id});assert.equal(pass.status,200);assert(pass.ticket);
+assert(!JSON.stringify(await view()).includes(pass.ticket));assert(!JSON.stringify(await call({...ben,action:'state'})).includes(pass.ticket));
+assert.equal((await call({...ann,action:'state'})).status,200);
+const back=await call({action:'rejoin',code:room.code,token:pass.ticket});assert.equal(back.status,200);assert.equal(back.id,ann.id);assert.equal(back.role,'player');assert.notEqual(back.token,ann.token);
+assert.equal((await call({action:'rejoin',code:room.code,token:pass.ticket})).status,403);
+assert.equal((await call({action:'rejoin',code:room.code})).status,403);
+assert.equal((await call({...ann,action:'state'})).status,401);
+s=await call({...back,action:'state'});assert.equal(s.players.length,3);assert.equal(s.players.find(p=>p.id===ann.id).score,500);
+// Removing the player who just buzzed reopens the buzzers without scoring.
+await call({...room,action:'pick',index:0});await call({...cat,action:'buzz',active:0});
+assert.equal((await call({...ben,action:'kick',playerId:cat.id})).status,403);
+assert.equal((await call({...room,action:'kick',playerId:cat.id})).status,200);
+s=await view();assert.equal(s.phase,'open');assert.equal(s.winner,null);assert.equal(s.players.length,2);
+assert.equal((await call({...cat,action:'state'})).status,401);assert.equal((await call({...cat,action:'buzz',active:0})).status,401);
+// Removing the only player yet to answer reveals the clue.
+await call({...back,action:'buzz',active:0});await call({...room,action:'judge',correct:false});
+await call({...room,action:'kick',playerId:ben.id});assert.equal((await view()).phase,'reveal');
+assert.equal((await call({...room,action:'kick',playerId:'nobody'})).status,409);
+await call({...room,action:'next'});await call({...room,action:'pick',index:1});await call({...back,action:'buzz',active:1});await call({...room,action:'judge',correct:true});
+await call({...room,action:'kick',playerId:ann.id});s=await view();assert.equal(s.phase,'reveal');assert.equal(s.winner,null);assert.equal(s.players.length,0);
+console.log('PASS: removing players, letting players back in, joins, host authorization, simultaneous buzz lock, hidden payloads, host answers, wrong-answer lockout/reopen, scoring, clue completion, finished game, optional visibility, auto-open and manual buzzers, rebuzz, winner names, host point adjustments, clue pictures, single-use host handoff, validation.');

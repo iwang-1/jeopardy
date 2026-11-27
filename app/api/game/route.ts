@@ -14,7 +14,7 @@ function visible(s:any,host:boolean){
  const q=s.active===null?null:s.board[Math.floor(s.active/5)].clues[s.active%5];
  const clueShown=!!q&&(s.phase==='open'||s.phase==='reading'||s.phase==='reveal'||host||!s.hide),answerShown=!!q&&(host||s.phase==='reveal');
  // Picture ids are unguessable and only sent once their side of the clue is visible.
- return {...s,board:s.board.map((c:any)=>({...c,clues:c.clues.map((q:any)=>({value:q.value}))})),players:s.players.map(({secret,...p}:any)=>p),clue:clueShown?q.question:null,clueImage:clueShown?q.questionImage??null:null,answer:answerShown?q.answer:undefined,answerImage:answerShown?q.answerImage??null:undefined};}
+ return {...s,board:s.board.map((c:any)=>({...c,clues:c.clues.map((q:any)=>({value:q.value}))})),players:s.players.map(({secret,ticket,...p}:any)=>p),clue:clueShown?q.question:null,clueImage:clueShown?q.questionImage??null:null,answer:answerShown?q.answer:undefined,answerImage:answerShown?q.answerImage??null:undefined};}
 export async function POST(req:Request){try{
  const b=await req.json() as any;const db=env.DB;if(!db)return out({error:'Database unavailable'},503);
  if(b.action==='create'){
@@ -35,8 +35,13 @@ export async function POST(req:Request){try{
    const next=token(),moved=await db.prepare('UPDATE rooms SET host=?,revision=revision+1 WHERE code=? AND revision=?').bind(next,code,row.revision).run();
    if(moved.meta.changes)return out({code,token:next,role:'host'});continue;
   }
-  let joined:any=null;
-  if(b.action==='join'){
+  let joined:any=null,ticket:string|undefined;
+  if(b.action==='rejoin'){
+   // Swapping the secret makes the code single-use and shuts out the player's old phone.
+   joined=s.players.find((p:any)=>p.ticket&&p.ticket===b.token);
+   if(!joined)return out({error:'That rejoin code no longer works. Ask the host for a new one.'},403);
+   joined.secret=token();delete joined.ticket;
+  }else if(b.action==='join'){
    const name=String(b.name||'').trim().slice(0,24);if(!name)return out({error:'Enter your name.'},400);if(s.players.length>=30)return out({error:'This room is full.'},400);
    joined={id:token(),secret:token(),name,score:0};s.players.push(joined);
   }else if(b.action==='buzz'){
@@ -54,10 +59,16 @@ export async function POST(req:Request){try{
    }else if(b.action==='reveal'&&['reading','open','buzzed'].includes(s.phase))s.phase='reveal';
    else if(b.action==='next'&&s.phase==='reveal'){s.used.push(s.active);s.active=null;s.winner=null;s.phase=s.used.length===s.board.length*5?'finished':'board';}
    else if(b.action==='adjust'&&Number.isInteger(b.amount)&&Math.abs(b.amount)<=10000&&s.players.some((p:any)=>p.id===b.playerId))s.players.find((p:any)=>p.id===b.playerId).score+=b.amount;
-   else return out({error:'That action is no longer available.'},409);
+   else if(b.action==='letback'&&s.players.some((p:any)=>p.id===b.playerId))s.players.find((p:any)=>p.id===b.playerId).ticket=ticket=token();
+   else if(b.action==='kick'&&s.players.some((p:any)=>p.id===b.playerId)){
+    s.players=s.players.filter((p:any)=>p.id!==b.playerId);s.locked=s.locked.filter((id:string)=>id!==b.playerId);
+    if(s.winner===b.playerId)s.winner=null;
+    // Only a live clue can change phase: a revealed answer or finished game stays put.
+    if(s.phase==='open'||(s.phase==='buzzed'&&!s.winner))s.phase=s.locked.length>=s.players.length?'reveal':'open';
+   }else return out({error:'That action is no longer available.'},409);
   }
   const r=await db.prepare('UPDATE rooms SET state=?,revision=revision+1 WHERE code=? AND revision=?').bind(JSON.stringify(s),code,row.revision).run();
-  if(r.meta.changes)return out(joined?{code,token:joined.secret,role:'player',id:joined.id}:{ok:true});
+  if(r.meta.changes)return out(joined?{code,token:joined.secret,role:'player',id:joined.id}:{ok:true,ticket});
  }
  return out({error:'Room is busy. Try again.'},409);
 }catch(e){console.error(e);return out({error:'Something went wrong. Please try again.'},500)}}

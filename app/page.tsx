@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import Editor from './editor';
 import {loadDraft,money,saveDraft,type Draft} from '../lib/board';
 
@@ -10,36 +10,52 @@ function JoinQR({code}:{code:string}) {
 }
 const sample=[{name:'Around the world',pairs:[['What is the capital of Japan?','Tokyo'],['Which country is home to Machu Picchu?','Peru'],['What is the largest ocean?','Pacific Ocean'],['Which city spans Europe and Asia?','Istanbul'],['What is the capital of Australia?','Canberra']]},{name:'Science lab',pairs:[['What planet is known as the Red Planet?','Mars'],['What gas do plants absorb during photosynthesis?','Carbon dioxide'],['What is the chemical symbol for gold?','Au'],['How many bones are in a typical adult human skeleton?','206'],['What unit measures electrical resistance?','Ohm']]},{name:'Pop culture',pairs:[['What is the name of the cowboy in Toy Story?','Woody'],['Which band released Abbey Road?','The Beatles'],['What fictional metal is associated with Wakanda?','Vibranium'],['Who directed Spirited Away?','Hayao Miyazaki'],['What is the surname of the family in Succession?','Roy']]},{name:'Game on',pairs:[['How many squares are on a chessboard?','64'],['What Nintendo character is a pink puffball?','Kirby'],['Which sport uses a shuttlecock?','Badminton'],['What is the maximum score with three darts?','180'],['Which chess piece can jump over other pieces?','Knight']]},{name:'Food fight',pairs:[['What fruit is the main ingredient in guacamole?','Avocado'],['What country is the origin of sushi?','Japan'],['What is the main ingredient in hummus?','Chickpeas'],['What spice gives saffron rice its color?','Saffron'],['What pastry is used to make profiteroles?','Choux pastry']]}].map(c=>({name:c.name,clues:c.pairs.map(([question,answer],i)=>({question,answer,value:(i+1)*200}))}));
 
-const PHONE_HOST='jeopardy-phone-host';
+// These outlive the tab, so a closed tab or a second scan does not lose your seat or host controls.
+// The host key keeps its old name so saved phone hosts still resume.
+const HOST_KEY='jeopardy-phone-host',PLAYER_KEY='jeopardy-player';
+const readSaved=(key:string)=>{try{return JSON.parse(localStorage.getItem(key)||'null');}catch{return null;}};
+// Compare tokens so an old tab cannot erase a newer room's saved session.
+const forget=(key:string,token:string)=>{if(readSaved(key)?.token===token)localStorage.removeItem(key);};
 // The token sits after # so it is never sent to the server as part of the address.
-function HostQR({code,token,onClose}:{code:string;token:string;onClose:()=>void}){
+function PrivateQR({link,title,alt,done,children,onClose}:{link:string;title:string;alt:string;done:string;children:ReactNode;onClose:()=>void}){
  const [image,setImage]=useState(''),[local,setLocal]=useState(false),box=useRef<HTMLDialogElement>(null);
- useEffect(()=>{let cancelled=false;box.current?.showModal();setLocal(['localhost','127.0.0.1','[::1]'].includes(location.hostname));import('qrcode').then(q=>q.toDataURL(location.origin+'/#host='+code+'.'+token,{width:260,margin:2})).then(data=>{if(!cancelled)setImage(data);}).catch(()=>{});return()=>{cancelled=true;};},[code,token]);
- return <dialog ref={box} className="hostqr" onClose={onClose} aria-labelledby="hostqr-title"><h2 id="hostqr-title">Host from your phone</h2>{local?<p>Open the Wi-Fi address from your terminal on this computer first. A localhost code does not work on a phone.</p>:<>{image&&<img src={image} width="260" height="260" alt="Private host code"/>}<p><b>Only you should scan this.</b> It gives control of the game, including the answers. If your TV mirrors this computer, do it before anyone is watching.</p><p>When your phone connects, this computer becomes the TV screen. Keep the phone’s tab open.</p></>}<button onClick={()=>box.current?.close()}>Cancel</button></dialog>;
+ useEffect(()=>{let cancelled=false;box.current?.showModal();setLocal(['localhost','127.0.0.1','[::1]'].includes(location.hostname));import('qrcode').then(q=>q.toDataURL(location.origin+link,{width:260,margin:2})).then(data=>{if(!cancelled)setImage(data);}).catch(()=>{});return()=>{cancelled=true;};},[link]);
+ return <dialog ref={box} className="hostqr" onClose={onClose} aria-labelledby="privateqr-title"><h2 id="privateqr-title">{title}</h2>{local?<p>Open the Wi-Fi address from your terminal on this computer first. A localhost code does not work on a phone.</p>:<>{image&&<img src={image} width="260" height="260" alt={alt}/>}{children}</>}<button onClick={()=>box.current?.close()}>{done}</button></dialog>;
 }
 const src=(id:string)=>'/api/game?image='+encodeURIComponent(id);
 const Pic=({id,alt}:{id?:string|null;alt:string})=>id?<img className="cluepic" src={src(id)} alt={alt}/>:null;
 
 export default function Home(){
- const [view,setView]=useState('home'),[draft,setDraft]=useState<Draft>({board:sample,title:'Friday night trivia',hide:true,manual:false,rebuzz:false}),[loaded,setLoaded]=useState(false),[code,setCode]=useState(''),[name,setName]=useState(''),[session,setSession]=useState<any>(null),[game,setGame]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[online,setOnline]=useState(true),[copied,setCopied]=useState(false),[handoff,setHandoff]=useState(false),[resume,setResume]=useState<any>(null);
+ const [view,setView]=useState('home'),[draft,setDraft]=useState<Draft>({board:sample,title:'Friday night trivia',hide:true,manual:false,rebuzz:false}),[loaded,setLoaded]=useState(false),[code,setCode]=useState(''),[name,setName]=useState(''),[session,setSession]=useState<any>(null),[game,setGame]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[online,setOnline]=useState(true),[copied,setCopied]=useState(false),[handoff,setHandoff]=useState(false),[letback,setLetback]=useState<any>(null),[resume,setResume]=useState<any>(null);
  function enter(next:any){sessionStorage.setItem('jeopardy-session',JSON.stringify(next));setSession(next);setView('game');}
+ // A new host or player session is also kept in the browser, beyond this tab.
+ function keep(next:any){if(next.role==='host'){localStorage.setItem(HOST_KEY,JSON.stringify(next));localStorage.removeItem(PLAYER_KEY);setResume(next);}else localStorage.setItem(PLAYER_KEY,JSON.stringify(next));enter(next);}
  useEffect(()=>{
   // Saving waits for a successful load, so a failed read can never overwrite the stored board.
   loadDraft().then(d=>{if(d)setDraft(d);setLoaded(true);}).catch(()=>setError('Could not load your saved board. Changes will not be saved in this browser.'));
-  try{const claim=/^#host=([A-F0-9]{6})\.([0-9a-f-]{36})$/.exec(location.hash);
-   const kept=localStorage.getItem(PHONE_HOST);if(kept)setResume(JSON.parse(kept));
-   if(claim){history.replaceState(null,'','/');api({action:'claim',code:claim[1],token:claim[2]}).then(d=>{localStorage.setItem(PHONE_HOST,JSON.stringify(d));setResume(d);enter(d);}).catch(e=>setError(e.message));return;}
-   const q=new URLSearchParams(location.search);if(q.get('screen')){setSession({code:q.get('screen'),role:'screen'});setView('game');}else{setCode(q.get('join')||'');const s=sessionStorage.getItem('jeopardy-session');if(s&&!q.get('join')){setSession(JSON.parse(s));setView('game');}}}catch{}
+  try{const claim=/^#(host|player)=([A-F0-9]{6})\.([0-9a-f-]{36})$/.exec(location.hash);
+   const kept=readSaved(HOST_KEY);if(kept)setResume(kept);
+   if(claim){history.replaceState(null,'','/');api({action:claim[1]==='host'?'claim':'rejoin',code:claim[2],token:claim[3]}).then(keep).catch(e=>setError(e.message));return;}
+   const q=new URLSearchParams(location.search),join=q.get('join')?.toUpperCase();
+   if(q.get('screen')){setSession({code:q.get('screen'),role:'screen'});setView('game');return;}
+   setCode(join||'');
+   const tab=sessionStorage.getItem('jeopardy-session'),seat=readSaved(PLAYER_KEY);
+   if(tab&&!join){setSession(JSON.parse(tab));setView('game');}else if(seat&&(!join||join===seat.code)){history.replaceState(null,'','/');enter(seat);}
+  }catch{}
  },[]);
  useEffect(()=>{if(loaded)saveDraft(draft).catch(()=>setError('Could not save your board in this browser. Use Save board file to keep a copy.'));},[draft,loaded]);
  async function api(data:any){const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d:any=await r.json();if(!r.ok)throw Object.assign(new Error(d.error),{status:r.status});return d;}
  useEffect(()=>{if(!session)return;let dead=false,t:any;async function poll(){try{const s=await api({...session,action:'state'});if(!dead){setGame((old:any)=>!old||s.revision>=old.revision?s:old);setOnline(true);}}catch(e:any){if(!dead){
    // A host whose token stopped working has handed the game to another device.
-   if(e.status===401&&session.role==='host'){forgetHost(session.token);sessionStorage.removeItem('jeopardy-session');history.replaceState(null,'','/?screen='+session.code);setHandoff(false);setSession({code:session.code,role:'screen'});return;}
+   if(e.status===401&&session.role==='host'){forgetHost(session.token);sessionStorage.removeItem('jeopardy-session');history.replaceState(null,'','/?screen='+session.code);setHandoff(false);setLetback(null);setSession({code:session.code,role:'screen'});return;}
+   // A player who was removed or moved, or a room that no longer exists: stop retrying.
+   if(session.role!=='screen'&&(e.status===401||e.status===404)){leave();setError(e.status===404?e.message:'You’re no longer in this room. The host removed you, or your spot moved to another phone.');return;}
    setOnline(false);}}if(!dead)t=setTimeout(poll,300);}poll();return()=>{dead=true;clearTimeout(t);};},[session]);
- async function act(action:string,extra:any={}){setBusy(true);setError('');try{const d=await api({...session,action,...extra});if(['create','join'].includes(action)){setSession(d);sessionStorage.setItem('jeopardy-session',JSON.stringify(d));history.replaceState(null,'','/');setView('game');}else{setGame(await api({...session,action:'state'}));}}catch(e:any){setError(e.message);}finally{setBusy(false);}}
- function forgetHost(token:string){if(resume?.token===token){localStorage.removeItem(PHONE_HOST);setResume(null);}}
- function leave(){forgetHost(session?.token);sessionStorage.removeItem('jeopardy-session');setSession(null);setGame(null);setView('home');history.replaceState(null,'','/');}
+ async function act(action:string,extra:any={}){setBusy(true);setError('');try{const d=await api({...session,action,...extra});if(['create','join'].includes(action)){keep(d);history.replaceState(null,'','/');}else{if(action==='letback')setLetback({...extra,ticket:d.ticket});setGame(await api({...session,action:'state'}));}}catch(e:any){
+  // Losing the race to buzz is normal play: the next poll shows who got there first.
+  if(!(action==='buzz'&&e.status===409))setError(e.message);}finally{setBusy(false);}}
+ function forgetHost(token:string){forget(HOST_KEY,token);setResume(readSaved(HOST_KEY));}
+ function leave(){forgetHost(session?.token);forget(PLAYER_KEY,session?.token);setLetback(null);sessionStorage.removeItem('jeopardy-session');setSession(null);setGame(null);setView('home');history.replaceState(null,'','/');}
  const host=session?.role==='host',player=session?.role==='player',screen=session?.role==='screen';
  const winner=game?.players.find((p:any)=>p.id===game.winner),me=game?.players.find((p:any)=>p.id===session?.id),canBuzz=!!game&&game.phase==='open'&&!game.locked.includes(session?.id)&&!busy&&online;
  const current=game&&game.active!==null?{category:game.board[Math.floor(game.active/5)].name,value:game.board[Math.floor(game.active/5)].clues[game.active%5].value}:null;
@@ -68,7 +84,8 @@ export default function Home(){
    {host&&<><button className="computer-only" onClick={()=>setHandoff(true)}>Host from phone</button><button className="computer-only" onClick={()=>window.open('/?screen='+session.code,'_blank')}>Open TV screen</button><button onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+'/?join='+session.code);setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{setError('Join at '+location.origin+' with code '+session.code);}}}>{copied?'Link copied':'Copy invite link'}</button></>}
    {!screen&&<button onClick={()=>{if(player||window.confirm(game.phase==='finished'?'Leave this room?':'Leave the room? You will lose host controls for this game.'))leave();}}>Leave room</button>}
   </header>
-  {host&&handoff&&<HostQR code={session.code} token={session.token} onClose={()=>setHandoff(false)}/>}
+  {host&&handoff&&<PrivateQR link={'/#host='+session.code+'.'+session.token} title="Host from your phone" alt="Private host code" done="Cancel" onClose={()=>setHandoff(false)}><p><b>Only you should scan this.</b> It gives control of the game, including the answers. If your TV mirrors this computer, do it before anyone is watching.</p><p>When your phone connects, this computer becomes the TV screen. Keep the phone’s tab open.</p></PrivateQR>}
+  {host&&letback&&<PrivateQR link={'/#player='+session.code+'.'+letback.ticket} title={'Let '+letback.name+' back in'} alt={'Rejoin code for '+letback.name} done="Done" onClose={()=>setLetback(null)}><p><b>Only {letback.name} should scan this.</b> Their name and score move to that phone, and their old phone stops working. The code works once.</p></PrivateQR>}
   <div className="floor">
    {game.phase==='lobby'&&<div className="lobby">{!player&&<JoinQR code={session.code}/>}<div className="lobbylist"><h2>{game.players.length?`${game.players.length} ready to play`:'Waiting for players'}</h2><ul>{game.players.map((p:any)=><li key={p.id}>{p.name}</li>)}</ul>{host&&<button className="primary big" disabled={!game.players.length||busy} onClick={()=>act('start')}>Start game</button>}</div></div>}
    {game.phase==='board'&&<div className="board" style={{gridTemplateColumns:`repeat(${game.board.length},minmax(0,1fr))`}}>{game.board.map((c:any,ci:number)=><div className="column" key={ci}><h3>{c.name}</h3>{c.clues.map((q:any,i:number)=>{const index=ci*5+i,used=game.used.includes(index),solver=game.players.find((p:any)=>p.id===game.solved?.[index])?.name;return <button key={i} aria-label={c.name+' '+money(q.value)+(used?(solver?' (won by '+solver+')':' (played)'):'')} disabled={!host||busy||used} onClick={()=>act('pick',{index})}>{used?<span className="solver">{solver}</span>:money(q.value)}</button>;})}</div>)}</div>}
@@ -82,6 +99,6 @@ export default function Home(){
    {host&&current&&<div className="actions">{game.phase==='reading'&&<button className="primary big" disabled={busy} onClick={()=>act('open')}>Open buzzers</button>}{game.phase==='buzzed'&&<><button className="right big" disabled={busy} onClick={()=>act('judge',{correct:true})}>Correct, add {money(current.value)}</button><button className="wrong big" disabled={busy} onClick={()=>act('judge',{correct:false})}>Wrong, take {money(current.value)}</button></>}{reveal?<button className="primary big" disabled={busy} onClick={()=>act('next')}>Back to board</button>:<button className="big" disabled={busy} onClick={()=>act('reveal')}>Reveal / skip</button>}</div>}
    {game.phase==='finished'&&<div className="finale"><p>{champions.length>1?'Tonight’s champions':'Tonight’s champion'}</p><h1>{champions.map((p:any)=>p.name).join(' & ')}</h1><button className="primary big" onClick={leave}>Play another game</button></div>}
   </div>
-  <div className="scores">{[...game.players].sort((a:any,b:any)=>b.score-a.score).map((p:any)=><div className={p.id===game.winner?'winning':''} key={p.id}><b className={p.score<0?'neg':''}>{money(p.score)}</b><span>{p.name}</span>{host&&<div className="adjust">{[-100,100].map(amount=><button key={amount} disabled={busy} aria-label={(amount<0?'Take $100 from ':'Give $100 to ')+p.name} onClick={()=>act('adjust',{playerId:p.id,amount})}>{amount<0?'−$100':'+$100'}</button>)}</div>}</div>)}</div>
+  <div className="scores">{[...game.players].sort((a:any,b:any)=>b.score-a.score).map((p:any)=><div className={p.id===game.winner?'winning':''} key={p.id}><b className={p.score<0?'neg':''}>{money(p.score)}</b><span>{p.name}</span>{host&&<div className="adjust">{[-100,100].map(amount=><button key={amount} disabled={busy} aria-label={(amount<0?'Take $100 from ':'Give $100 to ')+p.name} onClick={()=>act('adjust',{playerId:p.id,amount})}>{amount<0?'−$100':'+$100'}</button>)}</div>}{host&&<div className="adjust"><button disabled={busy} aria-label={'Let '+p.name+' back in'} onClick={()=>act('letback',{playerId:p.id,name:p.name})}>Let back in</button><button disabled={busy} aria-label={'Remove '+p.name} onClick={()=>{if(window.confirm('Remove '+p.name+' from the game? Their score is deleted.'))act('kick',{playerId:p.id});}}>Remove</button></div>}</div>)}</div>
  </main>;
 }
