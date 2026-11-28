@@ -73,3 +73,43 @@ assert.equal((await call({...room,action:'kick',playerId:'nobody'})).status,409)
 await call({...room,action:'next'});await call({...room,action:'pick',index:1});await call({...back,action:'buzz',active:1});await call({...room,action:'judge',correct:true});
 await call({...room,action:'kick',playerId:ann.id});s=await view();assert.equal(s.phase,'reveal');assert.equal(s.winner,null);assert.equal(s.players.length,0);
 console.log('PASS: removing players, letting players back in, joins, host authorization, simultaneous buzz lock, hidden payloads, host answers, wrong-answer lockout/reopen, scoring, clue completion, finished game, optional visibility, auto-open and manual buzzers, rebuzz, winner names, host point adjustments, clue pictures, single-use host handoff, validation.');
+// Answer timer: off by default, starts on each buzz, never judges on its own.
+const bad=async extra=>assert.equal((await call({action:'create',board,...extra})).status,400);
+for(const timer of [4,301,'10',7.5])await bad({timer});
+for(const teams of [['Solo'],['A','a'],['A',' '],['A','B','C','D','E','F','G'],['A','x'.repeat(25)],'AB'])await bad({teams});
+const tm=await call({action:'create',board,timer:5});const tp=await call({action:'join',code:tm.code,name:'Timed'}),tq=await call({action:'join',code:tm.code,name:'Other'});
+await call({...tm,action:'start'});await call({...tm,action:'pick',index:0});
+assert.equal((await call({...tp,action:'state'})).timeLeft,undefined);
+await call({...tp,action:'buzz',active:0});s=await call({...tp,action:'state'});assert(s.timeLeft>3000&&s.timeLeft<=5000);assert.equal(s.deadline,undefined);
+await new Promise(done=>setTimeout(done,5300));
+s=await call({...tm,action:'state'});assert.equal(s.timeLeft,0);assert.equal(s.phase,'buzzed');assert.equal(s.players[0].score,0);
+await call({...tm,action:'judge',correct:false});assert.equal((await call({...tm,action:'state'})).timeLeft,undefined);
+await call({...tq,action:'buzz',active:0});assert((await call({...tm,action:'state'})).timeLeft>3000);
+await call({...tm,action:'reveal'});assert.equal((await call({...tm,action:'state'})).timeLeft,undefined);
+// Teams: everyone buzzes for themselves, the team holds the score and is locked out together.
+const tg=await call({action:'create',board,teams:[' Reds ','Blues']});assert.equal(tg.status,200);
+assert.deepEqual((await call({role:'screen',code:tg.code,action:'state'})).teams,[{name:'Reds',score:0},{name:'Blues',score:0}]);
+for(const team of [undefined,2,-1,'0'])assert.equal((await call({action:'join',code:tg.code,name:'Nope',team})).status,400);
+const join=(name,team)=>call({action:'join',code:tg.code,name,team});
+const r1=await join('R1',0),r2=await join('R2',0),b1=await join('B1',1);
+const look=()=>call({...tg,action:'state'});
+await call({...tg,action:'start'});await call({...tg,action:'pick',index:0});
+await call({...r1,action:'buzz',active:0});await call({...tg,action:'judge',correct:false});
+s=await look();assert.equal(s.teams[0].score,-200);assert(s.players.every(p=>p.score===0));assert.equal(s.phase,'open');assert.deepEqual(s.locked,[0]);
+assert.equal((await call({...r2,action:'buzz',active:0})).status,409);
+// Joining or moving into a locked team does not get around the lock.
+const r3=await join('R3',0);assert.equal((await call({...r3,action:'buzz',active:0})).status,409);
+await call({...b1,action:'buzz',active:0});
+assert.equal((await call({...tg,action:'move',playerId:b1.id,team:0})).status,409);
+await call({...tg,action:'judge',correct:true});s=await look();assert.equal(s.teams[1].score,200);assert.equal(s.solved[0],b1.id);
+assert.equal((await call({...r1,action:'move',playerId:r2.id,team:1})).status,403);
+assert.equal((await call({...tg,action:'move',playerId:r2.id,team:5})).status,409);
+await call({...tg,action:'move',playerId:r2.id,team:1});s=await look();assert.equal(s.players.find(p=>p.id===r2.id).team,1);assert.deepEqual(s.teams.map(t=>t.score),[-200,200]);
+assert.equal((await call({...tg,action:'adjust',team:0,amount:500})).status,200);assert.equal((await call({...tg,action:'adjust',team:9,amount:500})).status,409);assert.equal((await call({...tg,action:'adjust',playerId:r1.id,amount:500})).status,409);
+await call({...tg,action:'kick',playerId:b1.id});assert.deepEqual((await look()).teams.map(t=>t.score),[300,200]);
+// When the only unlocked player moves to a locked team or leaves, the clue is revealed.
+await call({...tg,action:'next'});await call({...tg,action:'pick',index:1});await call({...r1,action:'buzz',active:1});await call({...tg,action:'judge',correct:false});
+assert.equal((await look()).phase,'open');await call({...tg,action:'move',playerId:r2.id,team:0});assert.equal((await look()).phase,'reveal');
+const free=await call({action:'create',board,teams:['A','B'],rebuzz:true});const f1=await call({action:'join',code:free.code,name:'F',team:0});await call({...free,action:'start'});await call({...free,action:'pick',index:0});
+for(let i=0;i<2;i++){assert.equal((await call({...f1,action:'buzz',active:0})).status,200);await call({...free,action:'judge',correct:false});}
+console.log('PASS: answer timer and teams.');

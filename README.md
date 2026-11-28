@@ -10,7 +10,9 @@ A browser-based trivia game for friends: write your own clues, put the board on 
 - One to six categories, five clues each; up to 30 individual players.
 - Room codes, room-specific QR invites, and a separate presentation screen.
 - **Rejoining:** a phone that closes the tab or scans the room code again gets its name and score back in the same browser. For a different phone or browser, the host can tap **Let back in** for a single-use QR.
-- **Removing players:** the host can remove a player from their score card.
+- **Removing players:** the host can remove a player from their score card, or from **Players** in a team game.
+- **Answer timer:** optional, under Game rules. It counts down after each buzz and shows **Time’s up** at zero. The host still judges the answer.
+- **Teams:** optional, 2–6 teams under Game rules. Players pick a team when they join and keep their own buzzers. The team holds the score, and a wrong answer locks out the whole team unless **Allow rebuzz** is on. The host can move players from **Players**.
 - The host's browser remembers the latest room, so **Resume hosting** works after closing the tab.
 - **Buzz-in sound:** the TV or host computer buzzes when someone rings in. Click **Turn on sound** once if the browser has it blocked.
 - **Host from phone:** a single-use QR moves host controls to your phone and turns the computer into the TV screen.

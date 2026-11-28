@@ -1,6 +1,6 @@
 export type Clue={question:string;answer:string;value:number;questionImage?:string;answerImage?:string};
 export type Category={name:string;clues:Clue[]};
-export type Draft={board:Category[];title:string;hide:boolean;manual:boolean;rebuzz:boolean};
+export type Draft={board:Category[];title:string;hide:boolean;manual:boolean;rebuzz:boolean;timer:number;teams:string[]};
 
 export const money=(n:number)=>(n<0?'-$':'$')+Math.abs(n).toLocaleString('en-US');
 export const ready=(q:Clue)=>!!(q.question.trim()||q.questionImage)&&!!(q.answer.trim()||q.answerImage);
@@ -9,7 +9,7 @@ export const ready=(q:Clue)=>!!(q.question.trim()||q.questionImage)&&!!(q.answer
 export function parseDraft(x:any):Draft{
  const picture=(p:any)=>p===undefined||(typeof p==='string'&&/^data:image\/(jpeg|png|webp);base64,/.test(p));
  if(!x||!Array.isArray(x.board)||x.board.length<1||x.board.length>6||!x.board.every((c:any)=>typeof c?.name==='string'&&Array.isArray(c.clues)&&c.clues.length===5&&c.clues.every((q:any)=>typeof q?.question==='string'&&typeof q.answer==='string'&&Number.isInteger(q.value)&&picture(q.questionImage)&&picture(q.answerImage))))throw new Error('That is not a board file.');
- return {board:x.board,title:String(x.title??''),hide:x.hide!==false,manual:x.manual===true,rebuzz:x.rebuzz===true};
+ return {board:x.board,title:String(x.title??''),hide:x.hide!==false,manual:x.manual===true,rebuzz:x.rebuzz===true,timer:Number.isInteger(x.timer)&&x.timer>=5&&x.timer<=300?x.timer:0,teams:Array.isArray(x.teams)?x.teams.filter((n:any)=>typeof n==='string').slice(0,6):[]};
 }
 
 // IndexedDB rather than localStorage: a few pictures would overflow localStorage's ~5 MB.

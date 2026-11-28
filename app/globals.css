@@ -20,7 +20,7 @@ h1,h2,h3{font-family:var(--cond);line-height:1.15;margin:0}
 h2{font-size:28px}
 p{margin:0}
 label{display:block;color:var(--soft);font-size:14px}
-input:not([type=checkbox]):not([type=file]),textarea{display:block;width:100%;min-height:48px;margin-top:4px;padding:11px 13px;background:#01032a;color:#fff;border:1px solid var(--edge);border-radius:6px;font-size:16px}
+input:not([type=checkbox]):not([type=file]):not([type=radio]),textarea{display:block;width:100%;min-height:48px;margin-top:4px;padding:11px 13px;background:#01032a;color:#fff;border:1px solid var(--edge);border-radius:6px;font-size:16px}
 textarea{resize:vertical;min-height:104px}
 small{display:block;font-size:13px;color:var(--soft)}
 .neg{color:#ff8585}
@@ -162,6 +162,8 @@ small{display:block;font-size:13px;color:var(--soft)}
 .hosting .roomcode{margin-left:auto}
 .hosting .roomcode b{font-size:20px;letter-spacing:2px}
 .hosting .showbar button{font-size:14px;padding:4px 10px}
+/* The Players button needs the room the logo takes on a narrow phone. */
+.hosting .showbar:has(.rosterbtn) .brand{display:none}
 .hosting .floor{gap:8px}
 .hosting .lobby .joinqr{display:none}
 .hosting .board{flex:1;height:auto;min-height:0;overflow:hidden}
@@ -189,3 +191,28 @@ small{display:block;font-size:13px;color:var(--soft)}
 .buzzsub{font:700 clamp(24px,min(7cqw,11cqh),96px)/1.2 var(--cond);text-transform:uppercase}
 @keyframes buzz-in{from{transform:scale(.4)}to{transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.takeover .buzzname{animation:none}}
+
+/* Answer timer and teams */
+select{min-height:44px;padding:8px 10px;background:#01032a;color:#fff;border:1px solid var(--edge);border-radius:6px;font:500 16px var(--cond)}
+.rule select{flex-shrink:0;align-self:center;order:1;margin-left:auto}
+.teamnames{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:0 0 8px 34px}
+.teamnames>div{display:flex;gap:8px;align-self:stretch;align-items:flex-end}
+.teamnames input[aria-label]{margin:0}
+.teampick{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}
+.teampick legend{padding:0;margin-bottom:6px;font-size:14px}
+.join .teampick label{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;background:var(--set);border:3px solid #000;font:500 18px var(--cond);cursor:pointer;overflow-wrap:anywhere}
+.teampick input{width:20px;height:20px;margin:0;flex-shrink:0;accent-color:var(--gold)}
+.countdown{flex-shrink:0;font:700 clamp(30px,min(5vw,8vh),72px)/1.1 var(--cond);font-variant-numeric:tabular-nums;color:var(--gold);text-shadow:var(--drop);text-align:center}
+.countdown.timeup{color:#ff8585;text-transform:uppercase}
+.buzzteam{font:700 clamp(18px,2.4vw,32px)/1.2 var(--cond);text-transform:uppercase}
+.takeover .countdown,.takeover .countdown.timeup{color:#080a3a;text-shadow:.05em .05em 0 #fff}
+.takeover.timed .buzzname,.hosting .takeover.timed .buzzname{font-size:min(34cqw,36cqh,calc(165cqw / var(--chars)))}
+.lobbylist li small{margin:-6px 0 4px;font:500 14px var(--cond);text-align:center}
+.scores .members{max-width:100%;padding:0 8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv .scores .members{font-size:clamp(14px,2.2vh,22px)}
+.hostqr.roster{width:min(560px,calc(100vw - 32px));overflow:auto}
+.roster ul{align-self:stretch;margin:0;padding:0;list-style:none}
+.roster li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--edge)}
+.roster li b{flex:1 1 100%;text-align:left;overflow-wrap:anywhere}
+.roster li select{flex:1 1 120px}
+

@@ -9,7 +9,7 @@ function Picture({label,value,onChange,onError}:{label:string;value?:string;onCh
 type Props={draft:Draft;setDraft:Dispatch<SetStateAction<Draft>>;busy:boolean;onHost:()=>void;onBack:()=>void;onError:(m:string)=>void};
 export default function Editor({draft,setDraft,busy,onHost,onBack,onError}:Props){
  const [at,setAt]=useState({cat:0,row:0});
- const {board,title}=draft,cat=Math.min(at.cat,board.length-1),category=board[cat],clue=category.clues[at.row];
+ const {board,title,teams}=draft,cat=Math.min(at.cat,board.length-1),category=board[cat],clue=category.clues[at.row];
  const left=board.reduce((n,c)=>n+c.clues.filter(q=>!ready(q)).length,0);
  const patch=(change:Partial<Draft>)=>setDraft(d=>({...d,...change}));
  // Indexes are captured here so a slow picture still lands on the clue it was chosen for.
@@ -24,7 +24,11 @@ export default function Editor({draft,setDraft,busy,onHost,onBack,onError}:Props
    <div className="editor-side">
     <div className="minigrid" style={{gridTemplateColumns:`repeat(${board.length},minmax(0,1fr))`}}>{board.map((c,ci)=><div key={ci}><button className={'minihead'+(ci===cat?' current':'')} onClick={()=>setAt({cat:ci,row:at.row})}>{c.name||'Unnamed'}</button>{c.clues.map((q,row)=><button key={row} aria-current={ci===cat&&row===at.row} aria-label={`${c.name} ${money(q.value)}${ready(q)?'':', needs content'}`} className={(ready(q)?'':'empty ')+(ci===cat&&row===at.row?'current':'')} onClick={()=>setAt({cat:ci,row})}>{money(q.value)}{(q.questionImage||q.answerImage)&&<small>Picture</small>}</button>)}</div>)}</div>
     <div className="editor-meta"><span>{left?`${left} ${left===1?'clue needs':'clues need'} a question and answer (dashed above)`:`All ${board.length*5} clues are ready`}</span>{board.length<6&&<button onClick={()=>{patch({board:[...board,{name:'New category',clues:Array.from({length:5},(_,i)=>({question:'',answer:'',value:(i+1)*200}))}]});setAt({cat:board.length,row:0});}}>Add category</button>}</div>
-    <fieldset className="rules"><legend>Game rules</legend>{toggle('hide','Disappear on buzz','Hide the clue on phones and the TV once someone buzzes.')}{toggle('manual','Open buzzers manually','Buzzers stay locked until you open them.')}{toggle('rebuzz','Allow rebuzz','A wrong answer loses points, but that player can try again.')}</fieldset>
+    <fieldset className="rules"><legend>Game rules</legend>{toggle('hide','Disappear on buzz','Hide the clue on phones and the TV once someone buzzes.')}{toggle('manual','Open buzzers manually','Buzzers stay locked until you open them.')}{toggle('rebuzz','Allow rebuzz','A wrong answer loses points, but that player or team can try again.')}
+     <label className="rule"><span><b>Answer timer</b>How long someone has to answer after buzzing. You still judge the answer.</span><select aria-label="Answer timer" value={draft.timer} onChange={e=>patch({timer:Number(e.target.value)})}>{[...new Set([0,5,10,15,20,30,45,60,90,120,draft.timer])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n?n+' seconds':'Off'}</option>)}</select></label>
+     <label className="rule"><input type="checkbox" aria-label="Play in teams" checked={teams.length>0} onChange={e=>patch({teams:e.target.checked?['Team 1','Team 2']:[]})}/><span><b>Play in teams</b>Everyone keeps their own buzzer. Points go to the team, and a wrong answer locks out the whole team.</span></label>
+     {teams.length>0&&<div className="teamnames">{teams.map((team,i)=><div key={i}><input aria-label={'Team '+(i+1)+' name'} value={team} maxLength={24} onChange={e=>patch({teams:teams.map((t,j)=>j===i?e.target.value:t)})}/>{teams.length>2&&<button type="button" aria-label={'Remove team '+(i+1)} onClick={()=>patch({teams:teams.filter((_,j)=>j!==i)})}>Remove</button>}</div>)}{teams.length<6&&<button type="button" onClick={()=>patch({teams:[...teams,'Team '+(teams.length+1)]})}>Add team</button>}</div>}
+    </fieldset>
    </div>
    <div className="clue-form">
     <div className="categoryrow"><label>Category<input value={category.name} maxLength={40} onChange={e=>editCategory(cat,c=>({...c,name:e.target.value}))}/></label>{board.length>1&&<button onClick={()=>{if(window.confirm(`Remove "${category.name}" and its five clues?`)){patch({board:board.filter((_,i)=>i!==cat)});setAt({cat:0,row:0});}}}>Remove category</button>}</div>
